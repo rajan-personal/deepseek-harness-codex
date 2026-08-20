@@ -1,0 +1,11 @@
+# Optional Profile Bundle: make ChatGPT-authenticated Codex the default LLM.
+- id: agent-default-model
+  config:
+    provider: openai-codex
+    model: gpt-5.4
+
+- insert:
+    - id: llm-openai-codex
+      name: '@deepseek-ai/dsh-llm-openai-codex'
+      config:
+        authFile: !!js dshHomePath('openai-codex', 'auth.json')

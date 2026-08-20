@@ -11,7 +11,7 @@ import * as LlmPiAi from '@deepseek-ai/dsh-llm-pi-ai'
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
 import { createModels, getSupportedThinkingLevels } from '@earendil-works/pi-ai'
-import type { Api, Model, OpenAICompletionsCompat, Provider } from '@earendil-works/pi-ai'
+import type { Api, CredentialStore, Model, OAuthCredential, OpenAICompletionsCompat, Provider } from '@earendil-works/pi-ai'
 import { resolveProfiles } from '../src/config.ts'
 import { buildProvider, supportedProtocols } from '../src/provider.ts'
 import { assemble } from './assemble.ts'
@@ -30,6 +30,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
   await closeMockServers()
   await Promise.all(homes.splice(0).map(dir => rm(dir, { recursive: true, force: true })))
 })
@@ -583,6 +584,40 @@ describe('catalog routes with per-model configuration', () => {
     // trade a truthful refusal for an endpoint's 401.
     const resolved = resolveProfiles({ 'openai-codex': {} })
     expect(resolved.get('openai-codex')?.piProvider.auth.apiKey).toBeUndefined()
+  })
+
+  it('uses an injected OAuth credential store after replacing a Models snapshot', async () => {
+    const payload = Buffer.from(JSON.stringify({
+      'https://api.openai.com/auth': { chatgpt_account_id: 'account-test' },
+    })).toString('base64url')
+    const credential: OAuthCredential = {
+      type: 'oauth',
+      access: `header.${payload}.signature`,
+      refresh: 'refresh-test',
+      expires: Date.now() + 60_000,
+      accountId: 'account-test',
+    }
+    const reads: string[] = []
+    const credentials: CredentialStore = {
+      read: (provider) => { reads.push(provider); return Promise.resolve(credential) },
+      list: () => Promise.resolve([{ providerId: 'openai-codex', type: 'oauth' }]),
+      modify: (_provider, update) => update(credential),
+      delete: () => Promise.resolve(),
+    }
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('refused', { status: 401 }))))
+    let current = resolveProfiles({ 'openai-codex': {} })
+    const adapter = new PiAiAdapter({
+      profiles: () => current,
+      credentials,
+      resolveApiKey: () => Promise.resolve(undefined),
+    })
+    await adapter.listModels('openai-codex')
+    current = resolveProfiles({ 'openai-codex': { displayName: 'Codex subscription' } })
+    await adapter.listModels('openai-codex')
+    for await (const _chunk of adapter.stream({
+      provider: 'openai-codex', model: 'gpt-5.4', messages: [],
+    })) { /* authenticate through the replacement snapshot, then drain the refused response */ }
+    expect(reads).toEqual(['openai-codex'])
   })
 })
 
