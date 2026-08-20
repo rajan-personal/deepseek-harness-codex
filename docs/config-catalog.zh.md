@@ -961,6 +961,22 @@ export interface DeepSeekCatalogModel {
 
 来源：[`packages/llm/llm-deepseek/src/index.ts:66`](../packages/llm/llm-deepseek/src/index.ts)
 
+<a id="deepseek-aidsh-llm-openai-codex"></a>
+
+## `@deepseek-ai/dsh-llm-openai-codex`
+
+依赖：`llm`
+
+```ts config-catalog
+/** Plugin configuration. */
+export interface Config {
+  /** DSH-owned OAuth credential file. */
+  authFile: string
+}
+```
+
+来源：[`packages/llm/llm-openai-codex/src/index.ts:17`](../packages/llm/llm-openai-codex/src/index.ts)
+
 <a id="deepseek-aidsh-llm-pi-ai"></a>
 
 ## `@deepseek-ai/dsh-llm-pi-ai`

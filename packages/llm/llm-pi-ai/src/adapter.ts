@@ -13,10 +13,11 @@
  * way down: switching models mid-reply takes effect on the next step, never
  * inside the one in flight.
  *
- * Credentials stay outside that collection. The harness resolves a route's key
- * through its own seam and passes it as the request's `apiKey` option, which
- * pi-ai treats as the highest-priority auth override — so `Models` never holds
- * a credential store and the harness keeps its fail-loud reference semantics.
+ * The generic plugin keeps credentials outside that collection and supplies a
+ * per-request `apiKey`, preserving the Harness credential seam's fail-loud
+ * references. A specialized provider may instead inject one application-owned
+ * pi-ai credential store; every replacement snapshot shares that same store so
+ * OAuth refresh survives profile changes without mutating an in-flight model set.
  *
  * @module dsh-llm-pi-ai/adapter
  */
@@ -24,6 +25,7 @@
 import { createModels, getSupportedThinkingLevels } from '@earendil-works/pi-ai'
 import type {
   Api,
+  CredentialStore,
   Model,
   Models,
   ModelThinkingLevel,
@@ -65,6 +67,8 @@ interface PiAiSnapshot {
 export interface PiAiAdapterOptions {
   /** Current validated profiles by provider route; called once per operation. */
   profiles: () => ReadonlyMap<string, ResolvedPiAiProviderProfile>
+  /** Application-owned OAuth/API-key store shared by every immutable Models snapshot. */
+  credentials?: CredentialStore
   /**
    * Resolve the credential for one already-resolved profile; called once per
    * stream call and frozen for that call. `undefined` defers to the route's own
@@ -204,7 +208,9 @@ export class PiAiAdapter extends LlmAdapter {
   private current(): PiAiSnapshot {
     const profiles = this.config.profiles()
     if (this.snapshot?.profiles === profiles) return this.snapshot
-    const models: MutableModels = createModels()
+    const models: MutableModels = createModels({
+      ...this.config.credentials === undefined ? {} : { credentials: this.config.credentials },
+    })
     for (const profile of profiles.values()) models.setProvider(profile.piProvider)
     this.snapshot = { profiles, models }
     return this.snapshot
